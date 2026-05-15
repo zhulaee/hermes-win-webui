@@ -10,6 +10,7 @@ paths are used as fallback when no profile module is available.
 import json
 import logging
 import os
+import platform
 import stat
 import subprocess
 import concurrent.futures
@@ -266,12 +267,64 @@ def _safe_resolve(p: Path) -> Path:
 # must remain accepted even though their parent (``/var``) is blocked.  These
 # carve-outs apply to BOTH workspace registration and runtime file ops so a
 # symlink target inside the carve-out is also reachable.
-_USER_TMP_PREFIXES: tuple[Path, ...] = (
-    Path('/var/folders'),         # macOS per-user tmp (literal form)
-    Path('/private/var/folders'),  # macOS per-user tmp (resolved form)
-    Path('/var/tmp'),               # Linux/macOS system-wide tmp (user-writable)
-    Path('/private/var/tmp'),       # macOS resolved form
-)
+def _get_platform_tmp_prefixes() -> tuple[Path, ...]:
+    """Return platform-specific per-user temp directory prefixes."""
+    if platform.system() == "Windows":
+        import tempfile
+        return (Path(tempfile.gettempdir()),)
+    return (
+        Path('/var/folders'),
+        Path('/private/var/folders'),
+        Path('/var/tmp'),
+        Path('/private/var/tmp'),
+    )
+
+
+_USER_TMP_PREFIXES: tuple[Path, ...] = _get_platform_tmp_prefixes()
+
+
+def _get_platform_blocked_roots() -> tuple[str, ...]:
+    """Return platform-specific system root paths to block."""
+    if platform.system() == "Windows":
+        # Windows system directories
+        import tempfile
+        windir = os.environ.get("WINDIR", "C:\\Windows")
+        systemdrive = os.environ.get("SYSTEMDRIVE", "C:")
+        programfiles = os.environ.get("PROGRAMFILES", "C:\\Program Files")
+        programfiles_x86 = os.environ.get("PROGRAMFILES(X86)", "C:\\Program Files (x86)")
+        commonprogramfiles = os.environ.get("COMMONPROGRAMFILES", "C:\\Program Files\\Common Files")
+        return (
+            windir,
+            f"{windir}\\System32",
+            f"{windir}\\SysWOW64",
+            f"{systemdrive}\\Windows",
+            f"{systemdrive}\\Program Files",
+            f"{systemdrive}\\Program Files (x86)",
+            f"{systemdrive}\\Program Files\\Common Files",
+            f"{programfiles}\\Common Files",
+            f"{programfiles_x86}\\Common Files",
+            f"{systemdrive}\\ProgramData",
+            f"{systemdrive}\\Users\\All Users",
+            f"{systemdrive}\\Users\\Default",
+            tempfile.gettempdir(),
+        )
+    # Linux / macOS
+    return (
+        '/etc',
+        '/usr',
+        '/var',
+        '/bin',
+        '/sbin',
+        '/boot',
+        '/proc',
+        '/sys',
+        '/dev',
+        '/lib',
+        '/lib64',
+        '/opt/homebrew',
+        '/System',
+        '/Library',
+    )
 
 
 def _workspace_blocked_roots() -> tuple[Path, ...]:
@@ -289,23 +342,7 @@ def _workspace_blocked_roots() -> tuple[Path, ...]:
     (e.g. ``/var/folders/.../T/`` on macOS) are handled by
     :func:`_is_blocked_system_path`, not by exclusion from this list.
     """
-    _raw = (
-        # Linux / macOS
-        '/etc',
-        '/usr',
-        '/var',
-        '/bin',
-        '/sbin',
-        '/boot',
-        '/proc',
-        '/sys',
-        '/dev',
-        '/lib',
-        '/lib64',
-        '/opt/homebrew',
-        '/System',
-        '/Library',
-    )
+    _raw = _get_platform_blocked_roots()
     _seen: set[Path] = set()
     _out: list[Path] = []
     for _p in _raw:
@@ -347,6 +384,12 @@ def _workspace_blocked_resolved_subtrees() -> tuple[Path, ...]:
 
 def _workspace_blocked_exact_roots() -> tuple[Path, ...]:
     roots = [Path('/'), Path('/private/var')]
+    if platform.system() == "Windows":
+        import tempfile
+        roots = [
+            Path(tempfile.gettempdir()).anchor,  # e.g. "C:\\"
+            Path(tempfile.gettempdir()),
+        ]
     for root in _workspace_blocked_roots():
         try:
             roots.append(root.expanduser().resolve())

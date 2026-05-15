@@ -20,7 +20,13 @@ def fix_credential_permissions() -> None:
       - HERMES_SKIP_CHMOD=1  → bypass entirely
       - HERMES_HOME_MODE     → group bits are allowed if set by the operator,
                                only world-readable/world-writable files are fixed
+
+    On Windows, this is a no-op as Windows uses ACLs instead of POSIX mode bits.
     """
+    import platform
+    if platform.system() == "Windows":
+        return
+
     if os.environ.get('HERMES_SKIP_CHMOD', '').strip() in ('1', 'true'):
         return
 

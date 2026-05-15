@@ -2,3 +2,5 @@
 # The server uses only stdlib + pyyaml.
 # All heavy ML/agent deps live in the Hermes agent venv.
 pyyaml>=6.0
+psutil>=5.9.0
+pywin32>=306; platform_system == "Windows"

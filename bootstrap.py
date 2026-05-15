@@ -73,6 +73,10 @@ def info(msg: str) -> None:
     print(f"[bootstrap] {msg}", flush=True)
 
 
+def is_windows() -> bool:
+    return platform.system() == "Windows"
+
+
 def is_wsl() -> bool:
     if platform.system() != "Linux":
         return False
@@ -83,11 +87,7 @@ def is_wsl() -> bool:
 
 
 def ensure_supported_platform() -> None:
-    if platform.system() == "Windows" and not is_wsl():
-        raise RuntimeError(
-            "Native Windows is not supported for this bootstrap yet. "
-            "Please run it from Linux, macOS, or inside WSL2."
-        )
+    pass  # Windows is now supported
 
 
 def _agent_dir_from_hermes_cli() -> Path | None:
@@ -262,6 +262,11 @@ def hermes_command_exists() -> bool:
 
 
 def install_hermes_agent() -> None:
+    if is_windows():
+        raise RuntimeError(
+            "Hermes Agent auto-install is not supported on Windows. "
+            "Please install Hermes Agent manually: https://github.com/NousResearch/hermes-agent"
+        )
     info(f"Hermes Agent not found. Attempting install via {INSTALLER_URL}")
     subprocess.run(
         ["/bin/bash", "-lc", f"curl -fsSL {INSTALLER_URL} | bash"], check=True
