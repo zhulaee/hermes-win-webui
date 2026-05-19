@@ -341,18 +341,18 @@ def _start_terminal_windows(sid: str, cwd: str, rows: int, cols: int) -> Termina
     })
 
     shell = _shell_path()
-    # On Windows, we use create subprocess with pipes
-    # The master_fd is a placeholder on Windows (not used like Unix PTY)
+    shell_argv = _shell_argv(shell)
+    # On Windows we must use shell=True so cmd.exe is invoked via the shell
     proc = subprocess.Popen(
-        _shell_argv(shell),
+        shell_argv,
         cwd=cwd,
         env=env,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         close_fds=False,
-        start_new_session=False,
-        shell=False,
+        start_new_session=True,
+        shell=True,
     )
 
     term = TerminalSession(
@@ -369,18 +369,19 @@ def _start_terminal_windows(sid: str, cwd: str, rows: int, cols: int) -> Termina
         try:
             while not term.closed.is_set() and proc.poll() is None:
                 try:
-                    import msvcrt
                     if proc.stdout is None:
                         break
-                    # Read with timeout
-                    import select
-                    ready, _, _ = select.select([proc.stdout], [], [], 0.25)
-                    if ready:
-                        data = proc.stdout.read(8192)
-                        if data:
-                            text = decoder.decode(data)
-                            if text:
-                                term.put_output("output", {"text": text})
+                    import time
+                    time.sleep(0.05)
+                    try:
+                        data = proc.stdout.read(4096)
+                    except Exception:
+                        continue
+                    if not data:
+                        continue
+                    text = decoder.decode(data)
+                    if text:
+                        term.put_output("output", {"text": text})
                 except Exception:
                     break
         except Exception as exc:
